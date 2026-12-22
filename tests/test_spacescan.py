@@ -110,14 +110,26 @@ class ScanTests(unittest.TestCase):
         self.assertEqual((job.root.l, job.denied, job.root.done), (KB4, 0, True))
 
     def test_crash_is_reported(self):
-        real = sc.scan_folder
-        sc.scan_folder = lambda *a: 1 / 0
-        try:
-            job = scan(self.d)
-        finally:
-            sc.scan_folder = real
+        job = sc.Job(self.d)
+        job.list_folder = lambda p: 1 / 0
+        sc.run_job(job)
         self.assertIn("ZeroDivisionError", job.error)
         self.assertFalse(job.running)
+
+    def test_stop_keeps_partial_results(self):
+        for i in range(200):
+            write(self.p(f"d{i}", "x"), KB4)
+        job = sc.Job(self.d)
+        real = job.list_folder
+
+        def stop_soon(p):
+            if job.files > 20:
+                job.cancel.set()
+            return real(p)
+        job.list_folder = stop_soon
+        sc.run_job(job)
+        self.assertTrue(job.stopped and not job.root.done)
+        self.assertTrue(0 < job.root.l < 200 * KB4)
 
     def test_unreadable_folder_is_flagged(self):
         write(self.p("locked", "x"), 10)

@@ -17,4 +17,12 @@ print(f"hidden {job.root.hl / gb:.1f} GB, repeated hard links skipped {job.linke
       f"unreadable folders {job.denied}")
 for k in sc.view(job, job.root, True, False)["children"][:12]:
     print(f"  {k['size'] / gb:8.2f} GB  {k['name']}")
+
+# Same folder again, now that Windows has it in memory: more readers must not make this slower
+again = os.environ.get("SystemRoot", "/usr/lib")
+for sc.READERS in (1, 4, 8):
+    repeat = sc.Job(again)
+    start = time.time()
+    sc.run_job(repeat)
+    print(f"cached: {repeat.files:,} files in {time.time() - start:.1f} s with {sc.READERS} readers")
 sys.exit(bool(job.error))

@@ -3,6 +3,7 @@
 import heapq
 import json
 import os
+import queue
 import shutil
 import stat
 import struct
@@ -19,6 +20,9 @@ MAX_FILES_PER_DIR = 300   # keep the biggest files per folder, lump the rest
 MAX_ITEMS_SENT = 400      # most entries sent to the page for one folder
 MAX_BIGGEST = 500         # biggest files remembered per scan
 MAX_CACHED_SCANS = 6
+# Folders read at the same time, as most of a scan is waiting for the disk. Elsewhere than on
+# Windows every file needs its own call, and Python threads then only slow each other down.
+READERS = 8 if os.name == "nt" else 1
 LINK_CHECK_MIN = 16 * 1024  # Windows: smallest file worth checking for hard links
 
 # Windows file attributes
@@ -74,7 +78,7 @@ class Node:
     files = [(name, bytes, is_cloud, is_hidden)], biggest first.
     """
     __slots__ = ("name", "l", "c", "hl", "hc", "cnt", "dn", "hidden", "dirs", "files",
-                 "rest", "parent", "done", "t", "ht")
+                 "rest", "parent", "left", "t", "ht")
 
     def __init__(self, name, parent=None, hidden=False):
         self.name, self.parent, self.hidden = name, parent, hidden
@@ -82,7 +86,11 @@ class Node:
         self.dirs = self.files = ()
         self.rest = None      # (count, l, c, hl, hc) of files beyond MAX_FILES_PER_DIR
         self.t = self.ht = None
-        self.done = False
+        self.left = 1         # this folder plus its subfolders still to be read; 0 = finished
+
+    @property
+    def done(self):
+        return self.left == 0
 
 
 class Job:
@@ -247,11 +255,9 @@ def lister_for(path):
     return list_ntfs if WINDOWS and filesystem(path) == "NTFS" else list_portable
 
 
-def scan_folder(job, node, path):
-    """Read one folder; returns its subfolders as (node, path)."""
-    try:
-        entries = list(job.list_folder(path))
-    except OSError:
+def add_folder(job, node, path, entries):
+    """Record what was read in one folder (None = no access); returns its subfolders."""
+    if entries is None:
         n = node
         while n:
             n.dn += 1
@@ -302,19 +308,45 @@ def scan_folder(job, node, path):
     return subs
 
 
-def scan(job):
-    # An explicit stack: deep folder trees can't hit Python's recursion limit.
-    stack = [(job.root, job.path)]
-    while stack:
-        if job.cancel.is_set():
+def reader(job, todo, results):
+    while True:
+        task = todo.get()
+        if task is None:
             return
-        node, path = stack.pop()
-        if path is None:       # everything below this folder has been read
-            node.done = True
-            continue
-        subs = scan_folder(job, node, path)
-        stack.append((node, None))
-        stack.extend(reversed(subs))
+        node, path = task
+        try:
+            entries = list(job.list_folder(path))
+        except OSError:
+            entries = None
+        except Exception as e:
+            entries = e
+        results.put((node, path, entries))
+
+
+def scan(job):
+    """Readers wait for the disk; this thread alone updates the tree."""
+    todo, results = queue.SimpleQueue(), queue.SimpleQueue()
+    for _ in range(READERS):
+        threading.Thread(target=reader, args=(job, todo, results), daemon=True).start()
+    stack, busy = [(job.root, job.path)], 0
+    try:
+        while (stack or busy) and not job.cancel.is_set():
+            while stack and busy < READERS * 4:
+                todo.put(stack.pop())
+                busy += 1
+            node, path, entries = results.get()
+            busy -= 1
+            if isinstance(entries, Exception):
+                raise entries
+            subs = add_folder(job, node, path, entries)
+            stack.extend(reversed(subs))
+            node.left += len(subs) - 1
+            while node.left == 0 and node.parent:
+                node = node.parent
+                node.left -= 1
+    finally:
+        for _ in range(READERS):
+            todo.put(None)
 
 
 def run_job(job):
