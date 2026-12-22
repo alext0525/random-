@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import threading
@@ -27,7 +28,10 @@ ATTR_OFFLINE = 0x1000
 ATTR_RECALL_ON_OPEN = 0x40000
 ATTR_RECALL_ON_DATA_ACCESS = 0x400000  # OneDrive "online-only" placeholder
 CLOUD_MASK = ATTR_OFFLINE | ATTR_RECALL_ON_OPEN | ATTR_RECALL_ON_DATA_ACCESS
+ATTR_DIRECTORY = 0x10
+ATTR_REPARSE = 0x400
 TAG_JUNCTION = 0xA0000003
+TAG_SYMLINK = 0xA000000C
 
 WINDOWS = os.name == "nt"
 
@@ -92,7 +96,8 @@ class Job:
         self.files = 0
         self.denied = 0
         self.linked = 0        # bytes not counted again because of hard links
-        self.links = set()
+        self.links = set()     # link ids seen so far
+        self.list_folder = lister_for(path)
         self.biggest = []      # heap of (bytes, sequence, folder node, name, hidden)
         self.finished = None
         self.last_used = time.time()
@@ -152,32 +157,100 @@ def propagate(node, l, c, hl, hc, cnt, t, ht):
         n = n.parent
 
 
-def already_counted(job, path, st, check_links):
-    """True if this is another name (hard link) for a file counted before."""
-    if WINDOWS:
-        # Directory listings don't carry link info on Windows and asking per file is slow,
-        # so only ask where hard links are common: the Windows folder.
-        if not check_links or st.st_size < LINK_CHECK_MIN:
-            return False
+# list_folder(path) yields (name, is_dir, is_hidden, is_cloud, bytes, link_id) and skips links to
+# other places. bytes = space used on this disk, or the full size for cloud-only files.
+# link_id is the same for every name of one file, or None when there can be only one name.
+
+def list_portable(path):
+    with os.scandir(long_path(path)) as it:
+        entries = list(it)
+    for e in entries:
         try:
-            st = os.stat(long_path(path), follow_symlinks=False)
+            if e.is_symlink():
+                continue
+            is_dir = e.is_dir(follow_symlinks=False)
+            st = e.stat(follow_symlinks=False)
         except OSError:
-            return False
-    if st.st_nlink < 2 or not st.st_ino:
-        return False
-    ident = (st.st_dev, st.st_ino)
-    if ident in job.links:
-        job.linked += st.st_size
-        return True
-    job.links.add(ident)
-    return False
+            continue
+        if getattr(st, "st_reparse_tag", 0) == TAG_JUNCTION or not (is_dir or stat.S_ISREG(st.st_mode)):
+            continue
+        a = attrs_of(st)
+        hidden = bool(a & (ATTR_HIDDEN | ATTR_SYSTEM)) if WINDOWS else e.name.startswith(".")
+        link = (st.st_dev, st.st_ino) if st.st_nlink > 1 and st.st_ino else None
+        yield e.name, is_dir, hidden, bool(a & CLOUD_MASK), st.st_size, link
 
 
-def scan_folder(job, node, path, check_links):
+if WINDOWS:
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k32.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.GetCompressedFileSizeW.restype = wintypes.DWORD
+    k32.GetCompressedFileSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+    INVALID_HANDLE = wintypes.HANDLE(-1).value
+    # FILE_ID_BOTH_DIR_INFO: next, index, 4 times, size, allocated, attributes, name bytes,
+    # reparse tag, short name, file id; the name follows at byte 104
+    DIR_INFO = struct.Struct("<II32xqqIII28xq")
+    DIR_BUFFER = 256 * 1024
+
+    def on_disk(path, size):
+        """Space used by a file that Windows keeps compressed (its listing says 0)."""
+        high = wintypes.DWORD()
+        low = k32.GetCompressedFileSizeW(long_path(path), ctypes.byref(high))
+        if low == 0xFFFFFFFF and ctypes.get_last_error():
+            return size
+        return (high.value << 32) + low
+
+    def list_ntfs(path):
+        """Like list_portable, but with real space used and link ids, and without opening files."""
+        h = k32.CreateFileW(long_path(path), 1, 7, None, 3, 0x02000000, None)
+        if h == INVALID_HANDLE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        buf = ctypes.create_string_buffer(DIR_BUFFER)
+        try:
+            while k32.GetFileInformationByHandleEx(h, 10, buf, DIR_BUFFER):
+                raw, at = buf.raw, 0
+                while True:
+                    step, _, size, alloc, a, name_len, tag, ident = DIR_INFO.unpack_from(raw, at)
+                    name = raw[at + 104:at + 104 + name_len].decode("utf-16-le", "surrogatepass")
+                    is_dir = bool(a & ATTR_DIRECTORY)
+                    if not (name in (".", "..") or a & ATTR_REPARSE and tag in (TAG_JUNCTION, TAG_SYMLINK)):
+                        cloud = bool(a & CLOUD_MASK)
+                        if cloud:
+                            alloc = size
+                        elif not is_dir and alloc == 0 and size >= 4096:
+                            alloc = on_disk(os.path.join(path, name), size)
+                        yield (name, is_dir, bool(a & (ATTR_HIDDEN | ATTR_SYSTEM)), cloud, alloc,
+                               ident if alloc >= LINK_CHECK_MIN and not is_dir else None)
+                    if not step:
+                        break
+                    at += step
+            err = ctypes.get_last_error()
+            if err != 18:   # 18 = no more files
+                raise ctypes.WinError(err)
+        finally:
+            k32.CloseHandle(h)
+
+    def filesystem(path):
+        name = ctypes.create_unicode_buffer(64)
+        root = os.path.splitdrive(path)[0] + "\\"
+        ok = k32.GetVolumeInformationW(root, None, 0, None, None, None, name, 64)
+        return name.value if ok else ""
+
+
+def lister_for(path):
+    return list_ntfs if WINDOWS and filesystem(path) == "NTFS" else list_portable
+
+
+def scan_folder(job, node, path):
     """Read one folder; returns its subfolders as (node, path)."""
     try:
-        with os.scandir(long_path(path)) as it:
-            entries = list(it)
+        entries = list(job.list_folder(path))
     except OSError:
         n = node
         while n:
@@ -188,43 +261,33 @@ def scan_folder(job, node, path, check_links):
     l = c = hl = hc = 0
     t, ht = {}, {}
     files, subs = [], []
-    for e in entries:
-        try:
-            if e.is_symlink():
-                continue
-            is_dir = e.is_dir(follow_symlinks=False)
-            st = e.stat(follow_symlinks=False)
-        except OSError:
-            continue
-        a = attrs_of(st)
-        hidden = bool(a & (ATTR_HIDDEN | ATTR_SYSTEM)) if WINDOWS else e.name.startswith(".")
+    for name, is_dir, hidden, cloud, size, link in entries:
         if is_dir:
-            if getattr(st, "st_reparse_tag", 0) == TAG_JUNCTION:
-                continue  # e.g. "Documents and Settings" -> would double count
-            subs.append((Node(e.name, node, hidden), os.path.join(path, e.name)))
+            subs.append((Node(name, node, hidden), os.path.join(path, name)))
             continue
-        if not stat.S_ISREG(st.st_mode):
-            continue
-        size, cloud = st.st_size, bool(a & CLOUD_MASK)
         if cloud:
             c += size
             if hidden:
                 hc += size
         else:
-            if already_counted(job, os.path.join(path, e.name), st, check_links):
-                size = 0
+            if link is not None:
+                if link in job.links:      # another name for a file counted before
+                    job.linked += size
+                    size = 0
+                else:
+                    job.links.add(link)
             l += size
-            k = type_of(e.name)
+            k = type_of(name)
             t[k] = t.get(k, 0) + size
             if hidden:
                 hl += size
                 ht[k] = ht.get(k, 0) + size
             big = job.biggest
             if len(big) < MAX_BIGGEST:
-                heapq.heappush(big, (size, job.files + len(files), node, e.name, hidden))
+                heapq.heappush(big, (size, job.files + len(files), node, name, hidden))
             elif size > big[0][0]:
-                heapq.heapreplace(big, (size, job.files + len(files), node, e.name, hidden))
-        files.append((e.name, size, cloud, hidden))
+                heapq.heapreplace(big, (size, job.files + len(files), node, name, hidden))
+        files.append((name, size, cloud, hidden))
     files.sort(key=lambda f: -f[1])
     rest = files[MAX_FILES_PER_DIR:]
     if rest:
@@ -240,7 +303,6 @@ def scan_folder(job, node, path, check_links):
 
 
 def scan(job):
-    win_dir = key(os.environ.get("SystemRoot", "C:\\Windows")) if WINDOWS else None
     # An explicit stack: deep folder trees can't hit Python's recursion limit.
     stack = [(job.root, job.path)]
     while stack:
@@ -250,8 +312,7 @@ def scan(job):
         if path is None:       # everything below this folder has been read
             node.done = True
             continue
-        in_win = bool(win_dir) and (os.path.normcase(path) + "\\").startswith(win_dir + "\\")
-        subs = scan_folder(job, node, path, in_win)
+        subs = scan_folder(job, node, path)
         stack.append((node, None))
         stack.extend(reversed(subs))
 
