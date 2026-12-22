@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>Rebot</title>
+<link rel="icon" href="img/rebot.webp">
+<meta name="description" content="Interactive product demo of Rebot, a digital manager for restaurant owners. Five illustrated restaurants with mock sales, menus, reviews, kitchen load, suppliers, settlements, marketing and competitors, beside a chat that reports problems, analyzes the data and makes changes once approved. Step through one day or ask questions. Purple sidebar on off-white, Polish and English. MVP, restaurant dashboard, back office, chatbot.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css"></head><body>
+<aside class="side"><div class="logo"><img src="img/rebot.webp" alt=""><h1>Rebot</h1></div>
+<nav id="nav"></nav><div class="foot"><button id="lang"></button><button id="reset"></button><small id="note"></small></div></aside>
+<main><header class="top"><div class="pills" id="rs"></div><div class="seg" id="per"></div></header><div id="view"></div></main>
+<section class="chat">
+<header><img src="img/rebot.webp" alt=""><div class="who"><b id="clock"></b><small id="ev"></small></div><button id="next" class="go"></button><button id="hide" class="txt"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+<ol class="strip" id="strip"></ol>
+<div id="log" role="log" aria-live="polite"></div>
+<div class="chips" id="chips"></div><div id="att" hidden></div>
+<form id="form"><input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+<button type="button" id="clip"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M21 11l-9 9a5.500 5.500 0 0 1-8-8l9-9a3.700 3.700 0 0 1 5.300 5.300l-9 9a1.800 1.800 0 0 1-2.600-2.600l8-8"/></svg></button>
+<input id="say" autocomplete="off">
+<button type="button" id="mic" hidden><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
+<button id="send" class="go"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
+</section>
+<button id="peek"><img src="img/rebot.webp" alt=""><span id="peekt"></span><em id="peekn"></em></button>
+<div id="tt" hidden></div>
+<script src="data.js"></script><script src="model.js"></script><script src="story.js"></script><script src="analyst.js"></script><script src="brain.js"></script><script src="pages.js"></script><script src="app.js"></script>
+</body></html>
