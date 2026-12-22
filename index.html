@@ -4,196 +4,351 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SpaceScan</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23181b21'/%3E%3Crect x='8' y='8' width='26' height='48' rx='3' fill='%233b6fd4'/%3E%3Crect x='38' y='8' width='18' height='25' rx='3' fill='%232a9d8f'/%3E%3Crect x='38' y='37' width='18' height='19' rx='3' fill='%23c9793a'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#14161a; --panel:#1d2026; --text:#e6e8eb; --muted:#8b93a0; --border:#2b3038; --warn:#e0a84a; }
+  :root { color-scheme:dark; --bg:#111214; --surface:#191919; --raise:#242527; --line:#303236; --text:#efefef; --muted:#a3a5a9;
+          --accent:#338ced; --warn:#e8b04a;
+          --t0:#338ced; --t1:#e76624; --t2:#00a888; --t3:#d28e05; --t4:#e24d8b; --t5:#0aac23; --t6:#9887ef; --t7:#85878c; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text);
-         display:flex; flex-direction:column; height:100vh; }
-  header { display:flex; gap:8px; padding:10px 12px 6px; background:var(--panel); align-items:center; flex-wrap:wrap; }
-  #opts { display:flex; gap:16px; padding:0 12px 8px; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; color:var(--muted); }
-  #opts label { cursor:pointer; display:flex; gap:6px; align-items:center; }
-  input[type=text] { flex:1; min-width:200px; padding:7px 10px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; }
-  button, select { padding:7px 12px; background:#3b6fd4; color:#fff; border:0; border-radius:6px; cursor:pointer; }
-  button.sec { background:#2f343d; }
-  select { background:var(--bg); color:var(--text); border:1px solid var(--border); }
-  button[hidden] { display:none; }
-  #info { padding:6px 12px 0; color:var(--muted); min-height:24px; }
-  #info .warn { color:var(--warn); }
-  #bar { display:flex; gap:6px; padding:6px 12px 8px; color:var(--muted); flex-wrap:wrap; align-items:center; }
-  #bar a { color:#7aa2f7; cursor:pointer; }
-  #bar .total { margin-left:auto; color:var(--text); }
-  main { flex:1; display:flex; min-height:0; }
-  #map { flex:1; position:relative; margin:0 0 12px 12px; background:#000; border-radius:6px; overflow:hidden; }
-  #side { width:320px; margin:0 12px 12px; overflow:auto; background:var(--panel); border-radius:6px; }
-  .tile { position:absolute; border:1px solid #0009; overflow:hidden; cursor:pointer; padding:3px 5px; font-size:12px; color:#fff; text-shadow:0 1px 2px #000a; line-height:1.25; }
-  .tile.nc { cursor:default; }
-  .tile:hover { outline:2px solid #fff; z-index:5; }
-  .tile b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tile span { opacity:.85; }
-  .row { display:flex; gap:8px; padding:6px 10px; border-bottom:1px solid var(--border); cursor:pointer; align-items:center; }
-  .row.nc { cursor:default; }
-  .row:hover { background:#262a32; }
-  .row .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .row .s { color:var(--muted); white-space:nowrap; text-align:right; }
-  .row .s i { display:block; font-style:normal; font-size:12px; }
-  .row.cloudonly { opacity:.6; }
-  .dot { width:10px; height:10px; border-radius:2px; flex:none; }
-  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); text-align:center; padding:20px; }
-  .hatch { background-image:repeating-linear-gradient(45deg,#ffffff40 0 4px,transparent 4px 8px); }
-  @media (max-width:800px){ main{flex-direction:column} #side{width:auto;margin:0 12px 12px;max-height:35vh} #map{margin:0 12px 12px} }
+  [hidden] { display:none !important; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); font:14px/1.4 "Segoe UI",system-ui,sans-serif; }
+  button, input { font:inherit; color:inherit; }
+  button { background:var(--raise); border:1px solid var(--line); border-radius:7px; padding:6px 12px; cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:#565a61; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:#1f6fc9; border-color:#1f6fc9; color:#fff; }
+  button.primary:hover { background:#2a7dda; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  header { display:flex; gap:8px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--surface); }
+  #home { background:none; border:0; font-weight:650; font-size:16px; padding:4px 8px 4px 0; }
+  #path { flex:1; min-width:0; padding:6px 11px; background:var(--bg); border:1px solid var(--line); border-radius:7px; }
+  #lost { background:#5a2a16; padding:8px 16px; }
+
+  #start { flex:1; overflow:auto; width:100%; max-width:860px; margin:0 auto; padding:40px 16px; }
+  #start h1 { font-size:24px; font-weight:600; margin:0 0 4px; }
+  #start h2 { font-size:14px; font-weight:600; margin:32px 0 10px; }
+  #start p { margin:0; color:var(--muted); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  .card { text-align:left; padding:14px 16px; background:var(--surface); white-space:normal; }
+  .card b { font-weight:600; font-size:16px; }
+  .card small { color:var(--muted); font-size:13px; display:block; }
+  .meter { height:8px; border-radius:4px; background:#33363b; margin:10px 0 8px; overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--accent); border-radius:4px; }
+  #folders { display:flex; flex-wrap:wrap; gap:8px; }
+
+  #scanview { flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 16px 14px; gap:10px; }
+  .line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:2px; min-width:0; flex:1; color:var(--muted); }
+  #crumbs button { background:none; border:0; padding:2px 6px; color:#8cc0f8; white-space:normal; word-break:break-word; text-align:left; }
+  #crumbs button:last-child { color:var(--text); font-weight:600; }
+  #total { font-size:18px; font-weight:600; }
+  #types { display:flex; height:10px; gap:2px; border-radius:4px; overflow:hidden; }
+  #types i { min-width:2px; }
+  #legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--muted); font-size:13px; }
+  #legend span b { color:var(--text); font-weight:500; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; flex:none; }
+  #opts { margin-left:auto; display:flex; gap:4px 16px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  #opts label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  main { flex:1; min-height:0; display:flex; gap:12px; }
+  #map { flex:1; min-width:0; position:relative; overflow:hidden; border-radius:8px; background:var(--surface); }
+  .tile { position:absolute; overflow:hidden; border-radius:3px; padding:5px 7px; font-size:12px; line-height:1.3; color:#fff;
+          background:color-mix(in srgb,var(--c) 34%,#191919); }
+  .tile.dir { cursor:pointer; background:color-mix(in srgb,var(--c) 56%,#191919); }
+  .tile:hover, .tile.on { box-shadow:inset 0 0 0 2px #fff; }
+  .tile b, .tile span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .tile span { font-weight:400; opacity:.9; }
+  .tile.special { background:repeating-linear-gradient(45deg,#2b2d31 0 8px,#34373c 8px 16px); }
+  .tile .cloud { position:absolute; inset:0 0 0 auto; z-index:-1; background:repeating-linear-gradient(45deg,#ffffff3d 0 4px,transparent 4px 9px); }
+  .tile { isolation:isolate; }
+  #msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); padding:20px; text-align:center; }
+  #side { width:350px; display:flex; flex-direction:column; background:var(--surface); border-radius:8px; overflow:hidden; }
+  #tabs { display:flex; border-bottom:1px solid var(--line); }
+  #tabs button { flex:1; background:none; border:0; border-bottom:2px solid transparent; border-radius:0; padding:9px; color:var(--muted); }
+  #tabs button[aria-pressed=true] { color:var(--text); border-color:var(--accent); }
+  #list { overflow:auto; flex:1; }
+  .row { display:flex; align-items:center; border-bottom:1px solid #262729; position:relative; }
+  .row:hover, .row.on { background:var(--raise); }
+  .row .main { flex:1; min-width:0; display:flex; align-items:center; gap:2px; text-align:left; background:none; border:0; border-radius:0; padding:7px 12px; }
+  .row .main:not(.dir) { cursor:default; }
+  .row .n { flex:1; min-width:0; }
+  .row .n b, .row .n small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+  .row .main.dir .n b::after { content:" ›"; color:var(--muted); }
+  .row small { color:var(--muted); font-size:12px; }
+  .row .s { text-align:right; padding-left:10px; font-variant-numeric:tabular-nums; }
+  .row .s small { display:block; }
+  .row .show { display:none; position:absolute; right:8px; padding:4px 9px; font-size:12px; }
+  .row:hover .show, .row:focus-within .show { display:block; }
+  .warn { color:var(--warn) !important; }
+  #info { color:var(--muted); font-size:13px; min-height:20px; }
+  #info button { padding:1px 8px; font-size:12px; margin-left:4px; }
+  #tip { position:fixed; z-index:9; pointer-events:none; max-width:380px; background:#2d2f33; border:1px solid #4a4d53; border-radius:7px; padding:8px 11px; font-size:13px; box-shadow:0 4px 16px #0009; word-break:break-word; }
+  #tip small { color:#bfc1c5; display:block; }
+  @media (max-width:820px) {
+    body { height:auto; min-height:100vh; } header { flex-wrap:wrap; } #path { order:5; flex-basis:100%; }
+    main { flex-direction:column; } #map { flex:none; height:55vh; } #side { width:auto; height:60vh; } #opts { margin-left:0; } #crumbs { order:-1; flex-basis:100%; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <select id="drives"></select>
-  <input type="text" id="path" placeholder="Folder to scan, e.g. C:\Users\you">
-  <button id="scan">Scan</button>
-  <button id="rescan" class="sec" hidden>Rescan</button>
-  <button id="stop" class="sec" hidden>Stop</button>
+  <button id="home" title="Choose another drive or folder">SpaceScan</button>
+  <input id="path" type="text" aria-label="Folder to scan" placeholder="Type or paste a folder, then press Enter" spellcheck="false">
+  <button id="scan" class="primary">Scan</button>
 </header>
-<div id="opts">
-  <label title="Also count hidden and system files/folders"><input type="checkbox" id="optHidden"> Show hidden &amp; system items</label>
-  <label title="OneDrive 'online-only' files are in the cloud and don't use disk space. Tick to include them in the map (shown hatched)."><input type="checkbox" id="optCloud"> Include cloud-only files (not using disk space)</label>
+<div id="lost" hidden>SpaceScan has stopped. Open SpaceScan.exe again to continue.</div>
+
+<div id="start">
+  <h1>What's using your space?</h1>
+  <p id="hello">Pick a drive to scan. SpaceScan only looks; it never changes or deletes anything.</p>
+  <h2>Drives</h2><div id="drives" class="cards"></div>
+  <h2>Folders</h2><div id="folders"></div>
 </div>
-<div id="info"></div>
-<div id="bar"></div>
-<main>
-  <div id="map"><div id="msg">Pick a drive or paste a folder path, then press Scan.</div></div>
-  <div id="side"></div>
-</main>
+
+<div id="scanview" hidden>
+  <div class="line">
+    <button id="up">Up</button>
+    <nav id="crumbs" aria-label="Current folder"></nav>
+    <span id="total"></span>
+    <button id="reveal">Open in Explorer</button>
+    <button id="rescan">Rescan</button>
+    <button id="stop">Stop</button>
+  </div>
+  <div id="types" aria-hidden="true"></div>
+  <div class="line">
+    <div id="legend"></div>
+    <div id="opts">
+      <label><input type="checkbox" id="optHidden"> Hidden and system items</label>
+      <label title="OneDrive files that are only online use no disk space. Tick to add them to the map, shown striped."><input type="checkbox" id="optCloud"> Cloud-only files</label>
+    </div>
+  </div>
+  <main>
+    <div id="map"></div>
+    <div id="side">
+      <div id="tabs"><button id="tabHere" aria-pressed="true">This folder</button><button id="tabBig" aria-pressed="false">Biggest files</button></div>
+      <div id="list"></div>
+    </div>
+  </main>
+  <div id="info" role="status"></div>
+</div>
+<div id="tip" hidden></div>
+
 <script>
 const $ = id => document.getElementById(id);
-const fmt = b => { const u=['B','KB','MB','GB','TB']; let i=0; while(b>=1024&&i<4){b/=1024;i++;} return b.toFixed(i?1:0)+' '+u[i]; };
+const TYPES = ['Video','Pictures','Documents','Archives','Audio','Code and data','Apps and system','Other'];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const COLORS = ['#3b6fd4','#2a9d8f','#c9793a','#8e5bd0','#c2456b','#5c9c3a','#b8a12e','#3e8fb0'];
-let scanKey = null, curPath = null, crumbs = [], current = null, status = null, timer = null;
+const fmt = b => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i && b < 100 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
+const pct = (a, b) => { const p = b ? a / b * 100 : 0; return p && p < 0.1 ? '<0.1%' : p.toFixed(1) + '%'; };
+const ago = s => s < 60 ? 'just now' : s < 3600 ? `${Math.round(s/60)} min ago` : `${Math.round(s/3600)} h ago`;
+const enc = encodeURIComponent;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
-const store = { get(k){ try{return localStorage.getItem(k)}catch(e){return null} }, set(k,v){ try{localStorage.setItem(k,v)}catch(e){} } };
-$('optHidden').checked = store.get('hidden') === '1';
-$('optCloud').checked = store.get('cloud') === '1';
-$('optHidden').onchange = () => { store.set('hidden', $('optHidden').checked?'1':'0'); load(); };
-$('optCloud').onchange = () => { store.set('cloud', $('optCloud').checked?'1':'0'); load(); };
+let scan = null, path = null, node = null, big = null, status = null, tab = 'here', timer = null, turn = 0, notice = '';
 
-async function api(u){ const r = await fetch(u); return r.json(); }
-const q = () => `scan=${encodeURIComponent(scanKey)}&hidden=${+$('optHidden').checked}&cloud=${+$('optCloud').checked}`;
-
-async function init(){
-  const d = await api('/api/drives');
-  $('drives').innerHTML = '<option value="">Drives…</option>' + d.drives.map(x=>`<option>${esc(x)}</option>`).join('');
-  $('path').value = d.home;
-  $('drives').onchange = e => { if(e.target.value) $('path').value = e.target.value; };
+async function api(name, params = {}, method = 'GET') {
+  try { return await (await fetch(`/api/${name}?` + new URLSearchParams(params), {method})).json(); }
+  catch { return {error: 'SpaceScan is not responding.'}; }
 }
 
-async function startScan(force){
-  const p = $('path').value.trim(); if(!p) return;
-  const r = await api(`/api/scan?path=${encodeURIComponent(p)}&force=${force?1:0}`);
-  if(r.error){ $('map').innerHTML = `<div id="msg">${esc(r.error)}</div>`; return; }
-  scanKey = r.scan; curPath = r.scan; crumbs = [];
-  clearInterval(timer);
+// ---- options (everything is counted unless you untick it)
+$('optHidden').checked = store.get('countHidden') !== '0';
+$('optCloud').checked = store.get('countCloud') === '1';
+$('optHidden').onchange = e => { store.set('countHidden', +e.target.checked); refresh(); };
+$('optCloud').onchange = e => { store.set('countCloud', +e.target.checked); refresh(); };
+
+// ---- navigation: every folder is a browser history step, so Back and Forward work
+const routeOf = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+function navigate(s, p) { history.pushState(null, '', s ? `#scan=${enc(s)}&path=${enc(p)}` : location.pathname); return open(); }
+async function open() {
+  const r = routeOf();
+  clearInterval(timer); hideTip(); notice = ''; turn++;
+  if (r.scan !== scan) { node = big = status = null; }
+  scan = r.scan || null; path = r.path || scan;
+  $('start').hidden = !!scan; $('scanview').hidden = !scan;
+  if (!scan) return home();
+  $('path').value = path;
+  $('list').scrollTop = 0;
   await tick();
-  timer = setInterval(tick, 1000);
 }
-$('scan').onclick = () => startScan(false);
-$('rescan').onclick = () => startScan(true);
-$('stop').onclick = () => api('/api/stop?scan='+encodeURIComponent(scanKey));
+window.addEventListener('popstate', open);
+const go = p => navigate(scan, p);
 
-async function tick(){
-  status = await api('/api/status?scan='+encodeURIComponent(scanKey));
-  if(status.error) return;
-  await load();
-  if(!status.running) clearInterval(timer);
-  renderInfo();
-}
-
-function ago(s){
-  const m = Math.round(s/60);
-  return s < 60 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m/60)} h ago`;
+async function home() {
+  document.title = 'SpaceScan';
+  const d = await api('places');
+  if (d.error || scan) return;
+  $('drives').innerHTML = d.drives.map(x => `<button class="card" data-p="${esc(x.path)}"><b>${esc(x.name)}</b>` +
+    (x.disk && x.disk.total ? `<div class="meter"><i style="width:${x.disk.used/x.disk.total*100}%"></i></div><small>${fmt(x.disk.total - x.disk.used)} free of ${fmt(x.disk.total)}</small>` : '') +
+    (x.age != null ? `<small>Scanned ${ago(x.age)}, opens instantly</small>` : '') + '</button>').join('');
+  $('folders').innerHTML = d.folders.map(x => `<button data-p="${esc(x.path)}">${esc(x.name)}</button>`).join('');
+  document.querySelectorAll('#start [data-p]').forEach(b => b.onclick = () => startScan(b.dataset.p));
 }
 
-function renderInfo(){
-  const s = status; if(!s) return;
-  $('scan').hidden = false; $('rescan').hidden = s.running; $('stop').hidden = !s.running;
-  let t = '';
-  if(s.running) t = `Scanning… ${s.files.toLocaleString()} files · results update live`;
-  else if(s.stopped) t = 'Stopped – partial results shown. Press Rescan to redo.';
-  else t = `Scan finished ${ago(s.now - s.finished)} (saved – pressing Scan again reopens it instantly; Rescan for fresh data).`;
-  if(s.denied) t += ` <span class="warn" title="Typically Windows system folders. Their size is not counted.">⚠ ${s.denied.toLocaleString()} folders could not be read (no access)</span>`;
-  if(s.disk) t += ` · Drive: ${fmt(s.disk.used)} used of ${fmt(s.disk.total)}`;
-  $('info').innerHTML = t;
+async function startScan(p, force) {
+  if (!p.trim()) return $('path').focus();
+  const r = await api('scan', {path: p, force: +!!force}, 'POST');
+  if (r.error) {
+    if (scan) { notice = r.error; showInfo(); } else { $('hello').textContent = r.error; $('hello').className = 'warn'; }
+    return;
+  }
+  $('hello').className = '';
+  if (force) { node = big = null; return open(); }
+  return navigate(r.scan, r.scan);
 }
+$('scan').onclick = () => startScan($('path').value);
+$('path').onkeydown = e => { if (e.key === 'Enter') startScan(e.target.value); };
+$('home').onclick = () => { $('path').value = ''; navigate(null); };
+$('rescan').onclick = () => startScan(scan, true);
+$('stop').onclick = () => api('stop', {scan}, 'POST').then(tick);
+$('up').onclick = () => { const c = crumbs(); if (c.length > 1) go(c[c.length-2].path); };
+$('reveal').onclick = () => reveal(path);
+async function reveal(p) { const r = await api('reveal', {scan, path: p}, 'POST'); notice = r.error || ''; showInfo(); }
 
-async function load(){
-  if(!scanKey) return;
-  let n = await api(`/api/node?${q()}&path=${encodeURIComponent(curPath)}`);
-  if(n.error){ curPath = scanKey; crumbs = []; n = await api(`/api/node?${q()}&path=${encodeURIComponent(curPath)}`); if(n.error) return; }
-  current = n;
-  const i = crumbs.findIndex(c => c.path === curPath);
-  if(i >= 0) crumbs = crumbs.slice(0, i+1); else crumbs.push({path:curPath, name:n.name});
+// ---- loading
+async function tick() {
+  const mine = turn, s = await api('status', {scan});
+  if (mine !== turn) return;
+  if (s.error === 'No scan') {   // e.g. page reopened after the app was restarted
+    const p = scan; history.replaceState(null, '', location.pathname); await open(); $('path').value = p; return;
+  }
+  if (s.files === undefined) return;
+  status = s;
+  await refresh();
+  if (mine !== turn) return;
+  clearInterval(timer);
+  timer = setInterval(status.running ? tick : showInfo, status.running ? 1000 : 30000);
+}
+async function refresh() {
+  const mine = turn, opt = {scan, hidden: +$('optHidden').checked, cloud: +$('optCloud').checked};
+  const [n, b] = await Promise.all([api('node', {...opt, path}), tab === 'big' ? api('biggest', opt) : null]);
+  if (mine !== turn) return;
+  if (n.error) { if (path !== scan && n.error === 'Not found' && !status?.running) go(scan); return; }
+  node = n; if (b && !b.error) big = b.files;
   render();
 }
-function go(path){ curPath = path; load(); }
 
-function render(){
-  const n = current, sc = $('optCloud').checked;
-  $('bar').innerHTML = crumbs.map(c=>`<a data-p="${encodeURIComponent(c.path)}">${esc(c.name)}</a>`).join(' › ')
-    + `<span class="total">${fmt(n.size)}${n.cloud ? (sc ? ` (incl. ☁ ${fmt(n.cloud)} cloud-only)` : ` on disk · ☁ ${fmt(n.cloud)} cloud-only, not using space`) : sc ? '' : ' on disk'}</span>`;
-  document.querySelectorAll('#bar a').forEach(a => a.onclick = () => go(decodeURIComponent(a.dataset.p)));
-  const kids = n.children, total = kids.reduce((a,c)=>a+c.size,0) || 1;
-  $('side').innerHTML = kids.map((c,i)=>{
-    const only = c.size === 0 && c.cloud > 0;
-    const sub = c.cloud && !only && !sc ? `<i>☁ +${fmt(c.cloud)} in cloud</i>` : only ? `<i>☁ ${fmt(c.cloud)} cloud-only</i>` : c.size === 0 ? '<i>no access / empty</i>' : sc && c.cloud ? `<i>☁ ${fmt(c.cloud)} of it in cloud</i>` : '';
-    const warn = c.denied ? `<span title="${c.denied} folders inside could not be read">⚠</span> ` : '';
-    return `<div class="row${c.special||!c.dir?' nc':''}${only?' cloudonly':''}" data-i="${i}"><span class="dot" style="background:${c.special?'#555':COLORS[i%COLORS.length]}"></span>
-    <span class="n" title="${esc(c.path||c.name)}">${c.dir?'📁 ':''}${warn}${esc(c.name)}${c.busy?' …':''}</span>
-    <span class="s">${c.size===0?'0 B':fmt(c.size)+' · '+(c.size/total*100).toFixed(1)+'%'}${sub}</span></div>`; }).join('') || '<div class="row nc">Nothing here yet.</div>';
-  document.querySelectorAll('.row[data-i]').forEach(r => r.onclick = () => { const c = kids[r.dataset.i]; if(c.dir) go(c.path); });
-  drawMap(kids.filter(c => c.size > 0), kids);
-}
-
-function drawMap(items, all){
-  const el = $('map'); el.innerHTML = '';
-  if(!items.length){ el.innerHTML = `<div id="msg">${status && status.running ? 'Scanning…' : 'Nothing here.'}</div>`; return; }
-  const W = el.clientWidth, H = el.clientHeight, total = items.reduce((a,c)=>a+c.size,0);
-  squarify(items.map(c=>({c,a:c.size/total*W*H})), {x:0,y:0,w:W,h:H}).forEach(r => {
-    const c = r.item.c, i = all.indexOf(c), col = COLORS[i%COLORS.length], d = document.createElement('div');
-    d.className = 'tile' + (c.special || !c.dir ? ' nc' : '');
-    const base = c.special ? '#3a3d44' : c.dir ? col : shade(col);
-    Object.assign(d.style, {left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px',background:base});
-    if(c.special) d.classList.add('hatch');
-    if($('optCloud').checked && c.cloud && c.size){   // hatched part = share that lives in the cloud
-      d.style.backgroundImage = 'repeating-linear-gradient(45deg,#ffffff50 0 4px,transparent 4px 8px)';
-      d.style.backgroundSize = (c.cloud/c.size*100)+'% 100%';
-      d.style.backgroundPosition = 'right'; d.style.backgroundRepeat = 'no-repeat';
-    }
-    d.title = `${c.path||c.name}\n${fmt(c.size)}` + (c.cloud ? `\n☁ ${fmt(c.cloud)} cloud-only` : '') + (c.denied ? `\n⚠ ${c.denied} folders unreadable` : '');
-    if(r.w>50 && r.h>28) d.innerHTML = `<b>${esc(c.name)}</b><span>${fmt(c.size)}${c.cloud&&$('optCloud').checked?' ☁':''}</span>`;
-    if(c.dir) d.onclick = () => go(c.path);
-    el.appendChild(d);
-  });
-}
-function shade(hex){ const n=parseInt(hex.slice(1),16); const f=v=>Math.round(v*.6); return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`; }
-
-// Squarified treemap (Bruls et al.)
-function squarify(items, rect){
-  const out = []; let rest = items.slice(), r = {...rect};
-  const worst = (row, side) => { const s = row.reduce((a,x)=>a+x.a,0), mx = Math.max(...row.map(x=>x.a)), mn = Math.min(...row.map(x=>x.a));
-    return Math.max(side*side*mx/(s*s), s*s/(side*side*mn)); };
-  while(rest.length){
-    const side = Math.min(r.w, r.h); let row = [rest[0]]; let i = 1;
-    while(i < rest.length && worst([...row, rest[i]], side) <= worst(row, side)) row.push(rest[i++]);
-    rest = rest.slice(row.length);
-    const s = row.reduce((a,x)=>a+x.a,0);
-    if(r.w >= r.h){ const w = s/r.h; let y = r.y; row.forEach(x=>{ const h = x.a/w; out.push({item:x,x:r.x,y,w,h}); y+=h; }); r = {x:r.x+w,y:r.y,w:r.w-w,h:r.h}; }
-    else { const h = s/r.w; let x0 = r.x; row.forEach(x=>{ const w = x.a/h; out.push({item:x,x:x0,y:r.y,w,h}); x0+=w; }); r = {x:r.x,y:r.y+h,w:r.w,h:r.h-h}; }
-  }
+function crumbs() {
+  const out = [{name: scan, path: scan}], sep = scan.includes('\\') ? '\\' : '/';
+  let cur = scan.endsWith(sep) ? scan : scan + sep;
+  for (const part of path.slice(cur.length).split(sep).filter(Boolean)) { cur += part; out.push({name: part, path: cur}); cur += sep; }
   return out;
 }
 
-setInterval(() => fetch('/api/ping').catch(()=>{}), 3000);
-fetch('/api/ping').catch(()=>{});
-window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye'));
-window.addEventListener('resize', () => current && render());
-init();
+// ---- drawing
+function render() {
+  const c = crumbs(), withCloud = $('optCloud').checked;
+  document.title = `${c[c.length-1].name} - SpaceScan`;
+  $('crumbs').innerHTML = c.map((x, i) => `${i ? '<span>›</span>' : ''}<button data-i="${i}">${esc(x.name)}</button>`).join('');
+  $('crumbs').querySelectorAll('button').forEach(b => b.onclick = () => go(c[b.dataset.i].path));
+  $('up').disabled = c.length < 2;
+  $('total').textContent = fmt(node.size);
+  $('stop').hidden = !status.running; $('rescan').hidden = status.running;
+
+  const sum = node.types.reduce((a, b) => a + b, 0), kinds = node.types.map((b, i) => ({b, i})).filter(x => x.b > 0);
+  $('types').innerHTML = kinds.map(x => `<i style="flex:${x.b/sum};background:var(--t${x.i})"></i>`).join('');
+  $('legend').innerHTML = kinds.map(x => `<span><i class="dot" style="background:var(--t${x.i})"></i>${TYPES[x.i]} <b>${fmt(x.b)}</b></span>`).join('') || '<span>Nothing on disk here yet</span>';
+
+  drawMap(node.children.filter(k => k.size > 0), withCloud);
+  drawList(withCloud);
+  showInfo();
+}
+
+function describe(k) {
+  if (k.special) return 'Space Windows uses that no scan can see';
+  const kind = k.group ? 'Grouped' : k.dir ? (k.size ? `Folder, mostly ${TYPES[k.type].toLowerCase()}` : 'Folder') : TYPES[k.type];
+  return k.busy ? 'Still scanning' : kind;
+}
+
+function drawList(withCloud) {
+  const bigTab = tab === 'big', items = bigTab ? big || [] : node.children;
+  $('tabHere').setAttribute('aria-pressed', !bigTab); $('tabBig').setAttribute('aria-pressed', bigTab);
+  $('list').innerHTML = items.map((k, i) => {
+    const notes = [];
+    if (k.denied) notes.push(`<span class="warn">⚠ ${k.denied.toLocaleString()} unreadable</span>`);
+    if (k.cloud) notes.push(withCloud ? `${fmt(k.cloud)} of it only in the cloud` : `+ ${fmt(k.cloud)} only in the cloud`);
+    const sub = bigTab ? esc(k.folder.length > scan.length ? k.folder.slice(scan.length).replace(/^[\\/]/, '') : k.folder) : notes.join(', ') || describe(k);
+    return `<div class="row" data-i="${i}"><button class="main${k.dir ? ' dir' : ''}" title="${esc(k.path || k.name)}"><i class="dot" style="background:var(--t${k.type})"></i>` +
+      `<span class="n"><b>${esc(k.name)}</b><small>${sub}</small></span><span class="s">${fmt(k.size)}<small>${bigTab ? TYPES[k.type] : pct(k.size, node.size)}</small></span></button>` +
+      (k.path ? '<button class="show">Show in Explorer</button>' : '') + '</div>';
+  }).join('') || `<div id="msg" style="position:static">${status.running ? 'Scanning…' : 'Nothing here.'}</div>`;
+  $('list').querySelectorAll('.row').forEach(r => {
+    const k = items[r.dataset.i];
+    if (k.dir) r.querySelector('.main').onclick = () => go(k.path);
+    const s = r.querySelector('.show'); if (s) s.onclick = () => reveal(k.path);
+  });
+}
+$('tabHere').onclick = () => { tab = 'here'; $('list').scrollTop = 0; drawList($('optCloud').checked); };
+$('tabBig').onclick = () => { tab = 'big'; $('list').scrollTop = 0; refresh(); };
+
+function drawMap(items, withCloud) {
+  const el = $('map'), W = el.clientWidth, H = el.clientHeight, total = items.reduce((a, k) => a + k.size, 0);
+  el.innerHTML = '';
+  if (!items.length) { el.innerHTML = `<div id="msg">${status.running ? 'Scanning…' : node.denied ? 'This folder could not be read (no access).' : node.cloud ? 'Everything here is only in the cloud, so it uses no disk space.' : 'Nothing here takes up space.'}</div>`; return; }
+  for (const r of squarify(items.map(k => ({k, a: k.size/total*W*H})), W, H)) {
+    const k = r.item.k, d = document.createElement('div');
+    d.className = 'tile' + (k.dir ? ' dir' : '') + (k.special ? ' special' : '');
+    d.style.cssText = `left:${r.x+1}px;top:${r.y+1}px;width:${Math.max(r.w-2,1)}px;height:${Math.max(r.h-2,1)}px;--c:var(--t${k.type});` + (r.w < 46 || r.h < 24 ? 'padding:0' : '');
+    if (r.w >= 46 && r.h >= 24) d.innerHTML = `<b>${esc(k.name)}</b>` + (r.h >= 42 ? `<span>${fmt(k.size)}</span>` : '');
+    if (withCloud && k.cloud) d.insertAdjacentHTML('beforeend', `<div class="cloud" style="width:${k.cloud/k.size*100}%"></div>`);
+    d.onpointermove = e => showTip(e, k);
+    d.onpointerleave = hideTip;
+    d.onclick = () => k.dir ? go(k.path) : pick(k);
+    el.appendChild(d);
+  }
+}
+function pick(k) {   // clicking a file finds it in the list
+  tab = 'here'; drawList($('optCloud').checked);
+  const r = $('list').children[node.children.indexOf(k)];
+  if (r) { r.classList.add('on'); r.scrollIntoView({block: 'center'}); }
+}
+function showTip(e, k) {
+  const t = $('tip'); t.hidden = false;
+  t.innerHTML = `<b>${esc(k.name)}</b><small>${fmt(k.size)}, ${pct(k.size, node.size)} of this folder</small><small>${describe(k)}</small>` +
+    (k.cloud ? `<small>${fmt(k.cloud)} only in the cloud</small>` : '') + (k.denied ? `<small class="warn">⚠ ${k.denied.toLocaleString()} folders inside could not be read</small>` : '');
+  t.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8)) + 'px';
+  t.style.top = (e.clientY + 18 + t.offsetHeight > innerHeight ? e.clientY - t.offsetHeight - 10 : e.clientY + 18) + 'px';
+}
+function hideTip() { $('tip').hidden = true; }
+
+let shownAt = 0;
+function showInfo() {
+  const s = status; if (!s || !node) return;
+  if (s.shown === undefined) { s.shown = true; shownAt = Date.now(); }
+  const parts = [];
+  if (notice) parts.push(`<span class="warn">${esc(notice)}</span>`);
+  if (s.running) parts.push(`Scanning: ${s.files.toLocaleString()} files so far`);
+  else if (s.error) parts.push('<span class="warn">⚠ The scan failed part-way, so these sizes are incomplete. Press Rescan.</span>');
+  else if (s.stopped) parts.push('<span class="warn">Stopped early, so these sizes are incomplete.</span>');
+  else parts.push(`${s.files.toLocaleString()} files, scanned ${ago(s.age + (Date.now() - shownAt)/1000)}`);
+  if (s.disk) parts.push(`drive has ${fmt(s.disk.used)} used of ${fmt(s.disk.total)}`);
+  if (node.cloud && !$('optCloud').checked) parts.push(`${fmt(node.cloud)} more here is only in the cloud`);
+  if (node.hiddenLeftOut) parts.push(`<span class="warn">${fmt(node.hiddenLeftOut)} hidden here is not shown</span><button id="unhide">Show it</button>`);
+  if (s.denied) parts.push(`<span class="warn">⚠ ${s.denied.toLocaleString()} folders could not be read</span>`);
+  $('info').innerHTML = parts.join(' · ');
+  if ($('unhide')) $('unhide').onclick = () => $('optHidden').click();
+}
+
+// Squarified treemap (Bruls et al.); items come biggest first
+function squarify(items, W, H) {
+  const out = []; let r = {x: 0, y: 0, w: W, h: H}, i = 0;
+  const worst = (s, max, min, side) => Math.max(side*side*max/(s*s), s*s/(side*side*min));
+  while (i < items.length) {
+    const side = Math.min(r.w, r.h), from = i, max = items[i].a; let s = items[i++].a;
+    while (i < items.length && worst(s + items[i].a, max, items[i].a, side) <= worst(s, max, items[i-1].a, side)) s += items[i++].a;
+    const row = items.slice(from, i);
+    if (r.w >= r.h) { const w = s/r.h; let y = r.y; for (const x of row) { const h = x.a/w; out.push({item: x, x: r.x, y, w, h}); y += h; } r = {x: r.x+w, y: r.y, w: r.w-w, h: r.h}; }
+    else { const h = s/r.w; let x0 = r.x; for (const x of row) { const w = x.a/h; out.push({item: x, x: x0, y: r.y, w, h}); x0 += w; } r = {x: r.x, y: r.y+h, w: r.w, h: r.h-h}; }
+  }
+  return out;
+}
+new ResizeObserver(() => { if (scan && node) drawMap(node.children.filter(k => k.size > 0), $('optCloud').checked); }).observe($('map'));
+
+// ---- the app quits when this connection closes; if the app goes away, say so
+const live = new EventSource('/api/live');
+let lostTimer = null;
+live.onopen = () => { clearTimeout(lostTimer); lostTimer = null; $('lost').hidden = true; };
+live.onerror = () => { lostTimer ??= setTimeout(() => $('lost').hidden = false, 2500); };
+
+open();
 </script>
 </body>
 </html>
