@@ -5,7 +5,6 @@ import sys
 import tempfile
 import time
 import unittest
-import unittest.mock
 import urllib.error
 import urllib.request
 
@@ -14,6 +13,9 @@ import spacescan as sc
 
 APP = sc.__file__
 WIN = os.name == "nt"
+
+
+KB4 = 4096   # one disk block, so size and space on disk are the same
 
 
 def write(path, size):
@@ -48,43 +50,42 @@ class ScanTests(unittest.TestCase):
         return os.path.join(self.d, *parts)
 
     def test_hidden_counted_by_default_and_reported_when_left_out(self):
-        write(self.p(".secret", "in", "a.bin"), 5000)
-        write(self.p("docs", "b.pdf"), 1000)
+        write(self.p(".secret", "in", "a.bin"), 5 * KB4)
+        write(self.p("docs", "b.pdf"), KB4)
         if WIN:
             attrib("+h", self.p(".secret"))
         job = scan(self.d)
         shown = sc.view(job, job.root, True, False)
-        self.assertEqual((shown["size"], shown["hiddenLeftOut"]), (6000, 0))
+        self.assertEqual((shown["size"], shown["hiddenLeftOut"]), (6 * KB4, 0))
         less = sc.view(job, job.root, False, False)
-        self.assertEqual((less["size"], less["hiddenLeftOut"]), (1000, 5000))
+        self.assertEqual((less["size"], less["hiddenLeftOut"]), (KB4, 5 * KB4))
         self.assertNotIn(".secret", names(less))
-        self.assertEqual(sum(shown["types"]), 6000)
-        self.assertEqual(sum(less["types"]), 1000)
+        self.assertEqual(sum(shown["types"]), 6 * KB4)
+        self.assertEqual(sum(less["types"]), KB4)
         self.assertEqual([f["name"] for f in sc.biggest(job, False)], ["b.pdf"])
         self.assertEqual([f["name"] for f in sc.biggest(job, True)], ["a.bin", "b.pdf"])
 
     def test_hard_links_counted_once(self):
-        write(self.p("a.dll"), 50000)
+        write(self.p("a.dll"), 10 * KB4)
         os.link(self.p("a.dll"), self.p("b.dll"))
-        with unittest.mock.patch.dict(os.environ, {"SystemRoot": self.d}):
-            job = scan(self.d)
-        self.assertEqual((job.root.l, job.linked, job.files), (50000, 50000, 2))
+        job = scan(self.d)
+        self.assertEqual((job.root.l, job.linked, job.files), (10 * KB4, 10 * KB4, 2))
 
     def test_cloud_only_files_are_separate(self):
-        write(self.p("OneDrive", "cloud.mp4"), 9000)
-        write(self.p("OneDrive", "local.mp4"), 1000)
+        write(self.p("OneDrive", "cloud.mp4"), 9 * KB4)
+        write(self.p("OneDrive", "local.mp4"), KB4)
         real = sc.attrs_of
         if WIN:
             attrib("+o", self.p("OneDrive", "cloud.mp4"))
         else:
-            sc.attrs_of = lambda st: sc.ATTR_RECALL_ON_DATA_ACCESS if st.st_size == 9000 else 0
+            sc.attrs_of = lambda st: sc.ATTR_RECALL_ON_DATA_ACCESS if st.st_size == 9 * KB4 else 0
         try:
             job = scan(self.d)
         finally:
             sc.attrs_of = real
         one = names(sc.view(job, job.root, True, False))["OneDrive"]
-        self.assertEqual((one["size"], one["cloud"]), (1000, 9000))
-        self.assertEqual(sc.view(job, job.root, True, True)["size"], 10000)
+        self.assertEqual((one["size"], one["cloud"]), (KB4, 9 * KB4))
+        self.assertEqual(sc.view(job, job.root, True, True)["size"], 10 * KB4)
 
     def test_very_deep_and_long_paths(self):
         depth = 60 if WIN else 1500
@@ -95,18 +96,18 @@ class ScanTests(unittest.TestCase):
                 cur += "\\folder"
                 os.mkdir(cur)
             with open(cur + "\\end.txt", "wb") as f:
-                f.write(b"0" * 77)
+                f.write(b"0" * KB4)
         else:
             os.chdir(cur)
             for _ in range(depth):
                 os.mkdir("d")
                 os.chdir("d")
             with open("end.txt", "wb") as f:
-                f.write(b"0" * 77)
+                f.write(b"0" * KB4)
             os.chdir(base)
         job = scan(self.d)
         self.assertIsNone(job.error)
-        self.assertEqual((job.root.l, job.denied, job.root.done), (77, 0, True))
+        self.assertEqual((job.root.l, job.denied, job.root.done), (KB4, 0, True))
 
     def test_crash_is_reported(self):
         real = sc.scan_folder
@@ -120,17 +121,15 @@ class ScanTests(unittest.TestCase):
 
     def test_unreadable_folder_is_flagged(self):
         write(self.p("locked", "x"), 10)
-        real = os.scandir
+        job = sc.Job(self.d)
+        real = job.list_folder
 
         def deny(p):
-            if str(p).endswith("locked"):
+            if p.endswith("locked"):
                 raise PermissionError
             return real(p)
-        os.scandir = deny
-        try:
-            job = scan(self.d)
-        finally:
-            os.scandir = real
+        job.list_folder = deny
+        sc.run_job(job)
         self.assertEqual(names(sc.view(job, job.root, True, False))["locked"]["denied"], 1)
 
     def test_many_files_and_folders_are_grouped_without_losing_bytes(self):
@@ -153,10 +152,18 @@ class ScanTests(unittest.TestCase):
         self.assertIsNone(sc.find(job, self.d))
 
     @unittest.skipUnless(WIN, "Windows only")
+    def test_compressed_files_count_what_they_use(self):
+        for how in ([], ["/exe:lzx"]):
+            name = self.p(f"a{len(how)}", "a.exe")
+            write(name, 1000 * KB4)
+            subprocess.run(["compact", "/c", *how, name], check=True, stdout=subprocess.DEVNULL)
+            self.assertLess(scan(os.path.dirname(name)).root.l, 500 * KB4, how)
+
+    @unittest.skipUnless(WIN, "Windows only")
     def test_junctions_are_not_followed(self):
-        write(self.p("real", "a.bin"), 4000)
+        write(self.p("real", "a.bin"), KB4)
         subprocess.run(["cmd", "/c", "mklink", "/J", self.p("link"), self.p("real")], check=True)
-        self.assertEqual(scan(self.d).root.l, 4000)
+        self.assertEqual(scan(self.d).root.l, KB4)
 
 
 class ServerTests(unittest.TestCase):

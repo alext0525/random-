@@ -22,11 +22,16 @@ jobs:
         run: python tests/test_spacescan.py ServerTests
         env:
           SPACESCAN_EXE: dist\SpaceScan.exe
-      - name: Scan the whole C drive (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
-        run: python tests/scan_drive.py C:\
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: SpaceScan (latest build)
           files: dist/SpaceScan.exe
+  real-drive:
+    name: Compare a whole C drive with what Windows reports
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tests/scan_drive.py C:\

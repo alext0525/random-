@@ -27,9 +27,9 @@ Read-only disk usage viewer (SpaceSniffer-style treemap). Nothing is ever delete
 
 ## Notes
 
-- Sizes are file sizes, so compressed files and very small files can differ slightly from "size on disk".
-- Files Windows lists under several names (hard links) are counted once in the Windows folder, for files
-  of 16 KB and up. Elsewhere on a Windows drive they are counted each time, which is rare.
+- On NTFS drives (nearly every Windows drive) sizes are the space really used on disk, so compressed files
+  count as what they occupy, and a file listed under several names (hard links) is counted once.
+  On other drives, such as many USB sticks, plain file sizes are used.
 - Symlinks and junctions are not followed.
 - Per folder, the 300 biggest files are shown; the rest are grouped.
 - Only this computer can reach the app, and other websites are refused.
